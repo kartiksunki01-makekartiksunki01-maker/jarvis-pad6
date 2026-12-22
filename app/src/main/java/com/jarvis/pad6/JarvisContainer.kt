@@ -26,6 +26,8 @@ import com.jarvis.pad6.model.OpenTargetPreference
 import com.jarvis.pad6.model.ProviderStatusSnapshot
 import com.jarvis.pad6.model.TaskScheduleType
 import com.jarvis.pad6.model.VoiceState
+import com.jarvis.pad6.model.WorkspaceDispatch
+import com.jarvis.pad6.model.WorkspaceMode
 import com.jarvis.pad6.service.JarvisForegroundService
 import com.jarvis.pad6.service.JarvisWorker
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +95,23 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _workspaceMode = MutableStateFlow(
+        runCatching { WorkspaceMode.valueOf(settings.workspaceModeName) }.getOrDefault(WorkspaceMode.SINGLE)
+    )
+    val workspaceMode: StateFlow<WorkspaceMode> = _workspaceMode.asStateFlow()
+
+    private val _workspaceSingleProvider = MutableStateFlow(settings.workspaceSingleProvider)
+    val workspaceSingleProvider: StateFlow<AiProvider> = _workspaceSingleProvider.asStateFlow()
+
+    private val _splitLeftProvider = MutableStateFlow(settings.splitLeftProvider)
+    val splitLeftProvider: StateFlow<AiProvider> = _splitLeftProvider.asStateFlow()
+
+    private val _splitRightProvider = MutableStateFlow(settings.splitRightProvider)
+    val splitRightProvider: StateFlow<AiProvider> = _splitRightProvider.asStateFlow()
+
+    private val _dispatchPromptEvent = MutableStateFlow<WorkspaceDispatch?>(null)
+    val dispatchPromptEvent: StateFlow<WorkspaceDispatch?> = _dispatchPromptEvent.asStateFlow()
+
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = Locale.getDefault()
@@ -152,6 +171,48 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
 
     fun consumeTabEvent() {
         _navigateTabEvent.value = null
+    }
+
+    fun consumeDispatchEvent() {
+        _dispatchPromptEvent.value = null
+    }
+
+    fun setWorkspaceMode(mode: WorkspaceMode) {
+        _workspaceMode.value = mode
+        settings.workspaceModeName = mode.name
+        if (mode == WorkspaceMode.COUNCIL_4X) {
+            _activeProvider.value = AiProvider.COUNCIL
+        }
+        database.addLog("WORKSPACE", "Layout switched to ${mode.label}")
+        _logs.value = database.getLogs()
+    }
+
+    fun setWorkspaceSingleProvider(provider: AiProvider) {
+        if (provider !in AiProvider.coreProviders) return
+        _workspaceSingleProvider.value = provider
+        settings.workspaceSingleProvider = provider
+        _workspaceMode.value = WorkspaceMode.SINGLE
+        settings.workspaceModeName = WorkspaceMode.SINGLE.name
+        setActiveProvider(provider)
+    }
+
+    fun setSplitLeftProvider(provider: AiProvider) {
+        if (provider !in AiProvider.coreProviders) return
+        _splitLeftProvider.value = provider
+        settings.splitLeftProvider = provider
+    }
+
+    fun setSplitRightProvider(provider: AiProvider) {
+        if (provider !in AiProvider.coreProviders) return
+        _splitRightProvider.value = provider
+        settings.splitRightProvider = provider
+    }
+
+    fun currentWorkspaceTargets(): List<AiProvider> = when (_workspaceMode.value) {
+        WorkspaceMode.SINGLE -> listOf(_workspaceSingleProvider.value)
+        WorkspaceMode.SPLIT_2X -> listOf(_splitLeftProvider.value, _splitRightProvider.value).distinct()
+        WorkspaceMode.COUNCIL_4X -> AiProvider.coreProviders
+        WorkspaceMode.NATIVE_LOG -> listOf(_workspaceSingleProvider.value)
     }
 
     fun refreshStateFromDb() {
@@ -375,10 +436,44 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
         appendMessage(userMsg)
         _lastPortalPrompt.value = userMsg.content
 
+        // 0. Check layout switch commands ("split mode", "split view", "council grid", "2x", "4x")
+        val lower = text.lowercase()
+        if (lower in setOf("split mode", "split view", "split", "two panes", "2x", "dual mode", "side by side")) {
+            setWorkspaceMode(WorkspaceMode.SPLIT_2X)
+            _navigateTabEvent.value = 0
+            val reply = "Switched to Split 2× (${_splitLeftProvider.value.shortName} + ${_splitRightProvider.value.shortName})."
+            _statusBanner.value = reply
+            if (fromVoice || settings.autoSpeakReplies) speak(reply)
+            return
+        }
+        if (lower in setOf("council grid", "4x", "four panes", "grid mode", "show all", "show all 4")) {
+            setWorkspaceMode(WorkspaceMode.COUNCIL_4X)
+            _navigateTabEvent.value = 0
+            val reply = "Switched to live Council 4× view inside JARVIS."
+            _statusBanner.value = reply
+            if (fromVoice || settings.autoSpeakReplies) speak(reply)
+            return
+        }
+
         // 1. Check instant spoken/typed model-switch command
         val switchCmd = MultiAiRouter.parseSwitchCommand(text)
         if (switchCmd != null) {
             setActiveProvider(switchCmd.targetProvider, switchCmd.targetModel)
+            when (switchCmd.targetProvider) {
+                in AiProvider.coreProviders -> {
+                    _workspaceSingleProvider.value = switchCmd.targetProvider
+                    settings.workspaceSingleProvider = switchCmd.targetProvider
+                    _workspaceMode.value = WorkspaceMode.SINGLE
+                    settings.workspaceModeName = WorkspaceMode.SINGLE.name
+                    _navigateTabEvent.value = 0
+                }
+                AiProvider.COUNCIL -> {
+                    _workspaceMode.value = WorkspaceMode.COUNCIL_4X
+                    settings.workspaceModeName = WorkspaceMode.COUNCIL_4X.name
+                    _navigateTabEvent.value = 0
+                }
+                else -> Unit
+            }
             val modelNote = switchCmd.targetModel?.let { " ($it)" } ?: ""
             if (switchCmd.trailingPrompt.isNullOrBlank()) {
                 val reply = "Switched to ${switchCmd.targetProvider.displayName}$modelNote."
@@ -390,6 +485,7 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
                         model = switchCmd.targetModel ?: "router"
                     )
                 )
+                _statusBanner.value = reply
                 if (fromVoice || settings.autoSpeakReplies) speak(reply)
                 return
             } else {
@@ -412,6 +508,7 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
                         model = "pad6-action"
                     )
                 )
+                _statusBanner.value = actionOutcome.spokenText
                 if (fromVoice || settings.autoSpeakReplies) speak(actionOutcome.spokenText)
                 _logs.value = database.getLogs()
                 return
@@ -420,10 +517,12 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
 
         // 3. Route to AI Provider(s)
         val statuses = loadProviderStatuses()
-        val chosen = if (_activeProvider.value == AiProvider.AUTO) {
-            MultiAiRouter.chooseAutoProvider(text, statuses, hasImage = !imageBase64.isNullOrBlank())
-        } else {
-            _activeProvider.value
+        val chosen = when {
+            _workspaceMode.value == WorkspaceMode.COUNCIL_4X -> AiProvider.COUNCIL
+            _workspaceMode.value == WorkspaceMode.SPLIT_2X -> _splitLeftProvider.value
+            _activeProvider.value == AiProvider.AUTO -> MultiAiRouter.chooseAutoProvider(text, statuses, hasImage = !imageBase64.isNullOrBlank())
+            _workspaceMode.value == WorkspaceMode.SINGLE -> _workspaceSingleProvider.value
+            else -> _activeProvider.value
         }
 
         executeAiQuery(userMsg.content, chosen, fromVoice, imageBase64, imageMimeType)
@@ -450,9 +549,26 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
         )
         _lastPortalPrompt.value = handoffPrompt
 
+        // Split 2x broadcast inside the same app when in live workspace mode without API keys
+        if (_workspaceMode.value == WorkspaceMode.SPLIT_2X) {
+            val targets = listOf(_splitLeftProvider.value, _splitRightProvider.value).distinct()
+            val liveCreds = targets.mapNotNull { buildCredential(it) }
+            if (liveCreds.isEmpty()) {
+                PortalAuthLauncher.copyToClipboard(appContext, "JARVIS Split Prompt", handoffPrompt)
+                _dispatchPromptEvent.value = WorkspaceDispatch(targets = targets, prompt = prompt)
+                _navigateTabEvent.value = 0
+                database.addLog("BROADCAST", "Sent to ${targets.joinToString(" + ") { it.shortName }} inside JARVIS.")
+                _logs.value = database.getLogs()
+                if (fromVoice || settings.autoSpeakReplies) {
+                    speak("Sent to ${targets.joinToString(" and ") { it.shortName }}.")
+                }
+                return
+            }
+        }
+
         if (target == AiProvider.COUNCIL) {
             val liveCreds = AiProvider.coreProviders.mapNotNull { buildCredential(it) }
-            if (liveCreds.isNotEmpty()) {
+            if (liveCreds.isNotEmpty() && _workspaceMode.value == WorkspaceMode.NATIVE_LOG) {
                 _isBusy.value = true
                 _voiceState.value = VoiceState.THINKING
                 scope.launch {
@@ -473,27 +589,26 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
                     if (fromVoice || settings.autoSpeakReplies) speak(result.synthesisText)
                 }
             } else {
-                // Zero-API-Key Council Handoff Card!
-                val reply = "Council Handoff ready (No API keys needed). Tap each AI below to dispatch your prompt (with pinned memories attached) to your signed-in ChatGPT, Claude Pro, Gemini, and Antigravity sessions."
-                appendMessage(
-                    ChatMessage(
-                        role = MessageRole.ASSISTANT,
-                        content = reply,
-                        providerId = AiProvider.COUNCIL.id,
-                        model = "portal-council",
-                        isPortalHandoff = true,
-                        handoffPrompt = handoffPrompt
-                    )
+                // Zero-API-Key IN-APP Council Broadcast — stays right inside JARVIS!
+                PortalAuthLauncher.copyToClipboard(appContext, "JARVIS Council Prompt", handoffPrompt)
+                _workspaceMode.value = WorkspaceMode.COUNCIL_4X
+                settings.workspaceModeName = WorkspaceMode.COUNCIL_4X.name
+                _dispatchPromptEvent.value = WorkspaceDispatch(
+                    targets = AiProvider.coreProviders,
+                    prompt = prompt
                 )
+                _navigateTabEvent.value = 0
+                database.addLog("COUNCIL", "Broadcasted to all 4 live AI panes inside JARVIS.")
+                _logs.value = database.getLogs()
                 if (fromVoice || settings.autoSpeakReplies) {
-                    speak("Council handoff is ready. Tap any AI to send your prompt.")
+                    speak("Sent to all four AIs inside your Council workspace.")
                 }
             }
             return
         }
 
         val cred = buildCredential(target)
-        if (cred != null) {
+        if (cred != null && _workspaceMode.value == WorkspaceMode.NATIVE_LOG) {
             _isBusy.value = true
             _voiceState.value = VoiceState.THINKING
             scope.launch {
@@ -514,55 +629,38 @@ class JarvisContainer(private val appContext: Context) : TextToSpeech.OnInitList
                 if (fromVoice || settings.autoSpeakReplies) speak(res.text)
             }
         } else {
-            // Sign-In Portal Mode (NO API KEY NEEDED!)
-            val installed = PortalAuthLauncher.isNativeAppInstalled(appContext, target)
-            val pref = settings.getOpenTarget(target, installed)
-            val msg = "Prepared for ${target.displayName} (Sign-In Portal Mode — no API key needed).\n" +
-                "Your prompt (with pinned context) is ready to copy or launch straight into your signed-in session."
+            // Zero-API-Key IN-APP Dispatch — switches to the AI right inside JARVIS and fills its input box!
             PortalAuthLauncher.copyToClipboard(appContext, "JARVIS → ${target.shortName}", handoffPrompt)
-            appendMessage(
-                ChatMessage(
-                    role = MessageRole.ASSISTANT,
-                    content = msg,
-                    providerId = target.id,
-                    model = settings.getSelectedModel(target),
-                    isPortalHandoff = true,
-                    handoffPrompt = handoffPrompt
-                )
+            _workspaceSingleProvider.value = target
+            settings.workspaceSingleProvider = target
+            _workspaceMode.value = WorkspaceMode.SINGLE
+            settings.workspaceModeName = WorkspaceMode.SINGLE.name
+            _dispatchPromptEvent.value = WorkspaceDispatch(
+                targets = listOf(target),
+                prompt = prompt
             )
-            database.addLog("PORTAL", "Prompt prepared for ${target.shortName} (${pref.label}).")
+            _navigateTabEvent.value = 0
+            database.addLog("IN-APP", "Dispatched to ${target.shortName} inside JARVIS.")
             _logs.value = database.getLogs()
             if (fromVoice || settings.autoSpeakReplies) {
-                speak("Prompt copied for ${target.shortName}. Tap launch to open your signed-in session.")
+                speak("Sending to ${target.shortName}.")
             }
         }
     }
 
     fun openInPortal(provider: AiProvider, prompt: String? = null) {
         val toSend = (prompt ?: _lastPortalPrompt.value).trim()
-        val installed = PortalAuthLauncher.isNativeAppInstalled(appContext, provider)
-        val pref = settings.getOpenTarget(provider, installed)
-        if (toSend.isNotBlank()) {
-            val status = PortalAuthLauncher.dispatchPromptToPortal(
-                context = appContext,
-                provider = provider,
-                prompt = toSend,
-                preferredTarget = pref,
-                onOpenInAppPortal = { p, _ ->
-                    _portalTarget.value = p
-                    _navigateTabEvent.value = 1 // AI Portal tab
-                }
-            )
-            _statusBanner.value = status
-        } else {
-            if (pref == OpenTargetPreference.IN_APP_PORTAL && provider.supportsEmbeddedLogin) {
-                _portalTarget.value = provider
-                _navigateTabEvent.value = 1
-            } else if (pref == OpenTargetPreference.NATIVE_APP && PortalAuthLauncher.launchNativeApp(appContext, provider)) {
-                _statusBanner.value = "Launched ${provider.shortName}."
-            } else {
-                PortalAuthLauncher.openSignInCustomTab(appContext, provider.webUrl)
+        if (provider in AiProvider.coreProviders) {
+            _workspaceSingleProvider.value = provider
+            settings.workspaceSingleProvider = provider
+            _workspaceMode.value = WorkspaceMode.SINGLE
+            settings.workspaceModeName = WorkspaceMode.SINGLE.name
+            _navigateTabEvent.value = 0
+            if (toSend.isNotBlank()) {
+                PortalAuthLauncher.copyToClipboard(appContext, "JARVIS → ${provider.shortName}", toSend)
+                _dispatchPromptEvent.value = WorkspaceDispatch(targets = listOf(provider), prompt = toSend)
             }
+            _statusBanner.value = "Opened ${provider.shortName} inside JARVIS."
         }
     }
 

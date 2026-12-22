@@ -16,6 +16,25 @@ class SettingsStore(context: Context) {
             prefs.edit().putString("active_provider", value.id).apply()
         }
 
+    var workspaceModeName: String
+        get() = prefs.getString("workspace_mode", "SINGLE") ?: "SINGLE"
+        set(value) = prefs.edit().putString("workspace_mode", value).apply()
+
+    var workspaceSingleProvider: AiProvider
+        get() = AiProvider.fromId(prefs.getString("ws_single", AiProvider.CHATGPT.id))
+            .takeIf { it in AiProvider.coreProviders } ?: AiProvider.CHATGPT
+        set(value) = prefs.edit().putString("ws_single", value.id).apply()
+
+    var splitLeftProvider: AiProvider
+        get() = AiProvider.fromId(prefs.getString("ws_split_left", AiProvider.CHATGPT.id))
+            .takeIf { it in AiProvider.coreProviders } ?: AiProvider.CHATGPT
+        set(value) = prefs.edit().putString("ws_split_left", value.id).apply()
+
+    var splitRightProvider: AiProvider
+        get() = AiProvider.fromId(prefs.getString("ws_split_right", AiProvider.CLAUDE.id))
+            .takeIf { it in AiProvider.coreProviders } ?: AiProvider.CLAUDE
+        set(value) = prefs.edit().putString("ws_split_right", value.id).apply()
+
     var userName: String
         get() = prefs.getString("user_name", "Commander") ?: "Commander"
         set(value) = prefs.edit().putString("user_name", value.trim().ifBlank { "Commander" }).apply()

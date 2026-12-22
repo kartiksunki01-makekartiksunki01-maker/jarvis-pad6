@@ -139,6 +139,19 @@ enum class OpenTargetPreference(val label: String) {
     IN_APP_PORTAL("In-App Split Portal")
 }
 
+enum class WorkspaceMode(val label: String) {
+    SINGLE("Single"),
+    SPLIT_2X("Split 2×"),
+    COUNCIL_4X("Council 4×"),
+    NATIVE_LOG("JARVIS Log")
+}
+
+data class WorkspaceDispatch(
+    val id: Long = System.currentTimeMillis(),
+    val targets: List<AiProvider>,
+    val prompt: String
+)
+
 enum class VoiceState(val label: String) {
     IDLE("STANDBY"),
     LISTENING("LISTENING"),

@@ -157,8 +157,8 @@ fun ConnectionsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = {
-                                        PortalAuthLauncher.openSignInCustomTab(context, provider.webUrl)
                                         container.markProviderSignedIn(provider, true)
+                                        container.openInPortal(provider)
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = provider.accentColor),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
@@ -167,15 +167,26 @@ fun ConnectionsScreen(
                                     Spacer(Modifier.width(5.dp))
                                     Text(
                                         when (provider) {
-                                            AiProvider.GEMINI -> "Sign in with Google Gemini"
+                                            AiProvider.GEMINI -> "Open & Sign in (Gemini)"
                                             AiProvider.CLAUDE -> "Sign in with Claude Pro"
                                             AiProvider.CHATGPT -> "Sign in with ChatGPT"
-                                            AiProvider.ANTIGRAVITY -> "Sign in with Antigravity"
+                                            AiProvider.ANTIGRAVITY -> "Open & Sign in (Antigravity)"
                                             else -> "Sign In"
                                         },
                                         color = Color.White,
                                         fontSize = 12.sp
                                     )
+                                }
+                                if (!provider.supportsEmbeddedLogin) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            PortalAuthLauncher.openSignInOverlaySheet(context, provider.webUrl)
+                                            container.markProviderSignedIn(provider, true)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Google Sheet", fontSize = 11.sp)
+                                    }
                                 }
                                 if (st?.isSignInMarked == true) {
                                     OutlinedButton(

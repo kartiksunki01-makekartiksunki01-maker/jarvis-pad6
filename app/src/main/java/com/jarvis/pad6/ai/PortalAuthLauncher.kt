@@ -50,6 +50,18 @@ object PortalAuthLauncher {
      * so the user's real browser cookies & Google/Apple/SSO passkeys work seamlessly.
      */
     fun openSignInCustomTab(context: Context, url: String) {
+        openCustomTabInternal(context, url, overlaySheet = false)
+    }
+
+    /**
+     * Opens a partial-height Chrome Custom Tab overlay sheet right on top of JARVIS
+     * so Google OAuth / passkey sign-in feels seamless inside the same app.
+     */
+    fun openSignInOverlaySheet(context: Context, url: String) {
+        openCustomTabInternal(context, url, overlaySheet = true)
+    }
+
+    private fun openCustomTabInternal(context: Context, url: String, overlaySheet: Boolean) {
         if (url.isBlank()) return
         val uri = Uri.parse(url)
         val colorParams = CustomTabColorSchemeParams.Builder()
@@ -58,12 +70,18 @@ object PortalAuthLauncher {
             .build()
 
         runCatching {
-            val customTabsIntent = CustomTabsIntent.Builder()
+            val builder = CustomTabsIntent.Builder()
                 .setDefaultColorSchemeParams(colorParams)
                 .setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK)
                 .setShowTitle(true)
                 .setUrlBarHidingEnabled(true)
-                .build()
+
+            if (overlaySheet) {
+                val heightPx = (context.resources.displayMetrics.heightPixels * 0.84f).toInt()
+                builder.setInitialActivityHeightPx(heightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
+            }
+
+            val customTabsIntent = builder.build()
             customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             customTabsIntent.launchUrl(context, uri)
         }.onFailure {

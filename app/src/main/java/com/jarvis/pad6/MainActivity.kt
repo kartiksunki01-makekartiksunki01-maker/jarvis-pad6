@@ -62,6 +62,7 @@ import com.jarvis.pad6.ui.screens.CommandDeckScreen
 import com.jarvis.pad6.ui.screens.ConnectionsScreen
 import com.jarvis.pad6.ui.screens.MemoryActionsScreen
 import com.jarvis.pad6.ui.screens.PortalHubScreen
+import com.jarvis.pad6.ui.screens.UnifiedWorkspaceScreen
 import com.jarvis.pad6.ui.theme.JarvisColors
 import com.jarvis.pad6.ui.theme.JarvisTheme
 import kotlinx.coroutines.CoroutineScope
@@ -108,8 +109,8 @@ class MainActivity : ComponentActivity() {
 private fun JarvisRootShell(container: JarvisContainer, activity: ComponentActivity) {
     val tabs = remember {
         listOf(
-            NavTab("Command", Icons.Rounded.AutoAwesome),
-            NavTab("AI Portal", Icons.Rounded.Hub),
+            NavTab("Workspace", Icons.Rounded.Hub),
+            NavTab("JARVIS Log", Icons.Rounded.AutoAwesome),
             NavTab("Always-On", Icons.Rounded.Bolt),
             NavTab("Memory", Icons.Rounded.Memory),
             NavTab("Connect", Icons.Rounded.Settings)
@@ -205,13 +206,18 @@ private fun JarvisRootShell(container: JarvisContainer, activity: ComponentActiv
 
             val content: @Composable () -> Unit = {
                 when (selectedTab) {
-                    0 -> CommandDeckScreen(
+                    0 -> UnifiedWorkspaceScreen(
                         container = container,
                         onPickImage = { imagePicker.launch("image/*") },
                         onRequestMicAndListen = { requestMicAndListen() },
                         onNavigateToConnections = { selectedTab = 4 }
                     )
-                    1 -> PortalHubScreen(container = container)
+                    1 -> CommandDeckScreen(
+                        container = container,
+                        onPickImage = { imagePicker.launch("image/*") },
+                        onRequestMicAndListen = { requestMicAndListen() },
+                        onNavigateToConnections = { selectedTab = 4 }
+                    )
                     2 -> AlwaysOnScreen(
                         container = container,
                         onRequestOverlayPermission = { openOverlayPermission() },

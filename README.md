@@ -1,13 +1,22 @@
-# JARVIS Pad 6 — Always-On Multi-AI Android Assistant
+# JARVIS Pad 6 — Always-On Multi-AI Android Assistant (v1.1.0)
 
 A native Kotlin + Jetpack Compose Android app engineered specifically for the **Xiaomi Pad 6** (HyperOS, 11-inch 2880×1800 display, landscape split-pane HUD + Split-Screen/Floating Window support).
+
+## Use All AIs Inside the SAME App (No API Key Needed!)
+Launch straight into the **Unified Workspace** with persistent keep-alive tabs — switch between AIs instantly with zero reload:
+- **Single Mode**: Full-screen **ChatGPT**, **Claude Pro**, **Google Gemini**, or **Antigravity** right inside JARVIS.
+- **Split 2× Mode**: Any two live AIs side-by-side on your Xiaomi Pad 6 landscape screen.
+- **Council 4× Mode**: All 4 live AIs in a **2×2 grid** inside the same window.
+- **Unified Broadcast Bar**: Type or speak once at the bottom and JARVIS injects the prompt directly into the active AI pane(s) (and logs every prompt in **JARVIS Log**).
+- **Persistent Cookies**: Sign in once with email/password or magic link inside ChatGPT / Claude Pro; logins stay saved inside JARVIS.
+- **Smart Google Sign-In Overlay Sheet**: Because Google blocks `accounts.google.com` OAuth logins inside embedded Android WebViews (`disallowed_useragent`), tapping **Continue with Google** automatically opens a partial-height Chrome Custom Tab sheet right over JARVIS so sign-in finishes smoothly without bypassing Google security.
 
 ## Connected AIs
 - **ChatGPT (OpenAI)** — `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.1-terra`, `gpt-6-luna`
 - **Claude Pro (Anthropic)** — `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`, `claude-fable-5-2`
 - **Google Gemini** — `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`
 - **Google Antigravity Managed Agent** — `antigravity-preview-09-2026` via Gemini Interactions API (`v1beta/interactions` + remote cron `v1beta/triggers`)
-- **All-AI Council** — parallel multi-AI querying & synthesis (or zero-key Council handoff cards)
+- **All-AI Council** — live 2×2 in-app broadcast grid (plus optional API-key parallel synthesis inside **JARVIS Log**)
 - **Auto Router** — routes every request automatically to the best connected AI
 
 ## Sign-In Without API Keys (Account-Safe!)
