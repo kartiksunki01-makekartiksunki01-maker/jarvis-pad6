@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS Pad 6</string>
+    <string name="tile_label">JARVIS</string>
+    <string name="share_ask_jarvis">Ask JARVIS</string>
+    <string name="channel_always_on">JARVIS Always-On Service</string>
+    <string name="channel_always_on_desc">Persistent background service for voice wake, floating HUD, and agent heartbeats.</string>
+    <string name="channel_alerts">JARVIS Agent Alerts</string>
+    <string name="channel_alerts_desc">Proactive findings from scheduled autonomous agents and Antigravity triggers.</string>
+</resources>
